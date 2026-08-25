@@ -4,10 +4,10 @@ import Combine
 @MainActor
 public final class PetEngine: ObservableObject {
     @Published public var state: PetState = .idle
-    @Published public var skin: PetSkin = PetEngine.savedSkin() {
+    @Published public var skin: PetSkin = .orangeCat {
         didSet {
             guard skin != oldValue else { return }
-            UserDefaults.standard.set(skin.rawValue, forKey: PetEngine.skinDefaultsKey)
+            defaults.set(skin.rawValue, forKey: PetEngine.skinDefaultsKey)
         }
     }
     @Published public var frameIndex: Int = 0
@@ -16,10 +16,45 @@ public final class PetEngine: ObservableObject {
     @Published public var petSize: CGFloat = 96.0
     @Published public var showHeartParticle: Bool = false
 
-    /// When on, the pet treats the top edge of any window as solid ground.
-    @Published public var perchOnWindows: Bool = PetEngine.savedPerchSetting() {
+    /// When on, gravity is off and wherever the pet was last put becomes its floor.
+    ///
+    /// Not "freeze": the pet still wanders left and right along that height, sits,
+    /// grooms and sleeps. Only the *vertical* is pinned. A pet that cannot move at all
+    /// is a sticker, and the point of the mode is to choose where it lives, not to
+    /// switch it off.
+    ///
+    /// Mutually exclusive with `perchOnWindows` in practice — landing on a window edge
+    /// requires something to pull the pet down onto it — so the menu greys the perch
+    /// item out while this is on rather than offering two settings that quietly
+    /// cancel each other.
+    @Published public var staysWherePut: Bool = false {
         didSet {
-            UserDefaults.standard.set(perchOnWindows, forKey: PetEngine.perchDefaultsKey)
+            guard staysWherePut != oldValue else { return }
+            defaults.set(staysWherePut, forKey: PetEngine.stayPutDefaultsKey)
+            if staysWherePut {
+                // Adopt wherever it is right now as the new floor.
+                anchorToCurrentPosition()
+            } else {
+                // Gravity is back: let it fall from wherever it was floating.
+                windows.refresh()
+            }
+        }
+    }
+
+    /// Feet height the pet is pinned to while `staysWherePut` is on.
+    ///
+    /// Stored as the **feet** level rather than as the sprite's origin, because the
+    /// foot inset differs per pose: a sleeping curl and a stretch have different
+    /// amounts of empty canvas below them. Anchoring the origin would make the pet
+    /// visibly rise and sink as it changed pose; anchoring the feet keeps them on the
+    /// invisible line.
+    private var anchorFeetY: CGFloat?
+
+    /// When on, the pet treats the top edge of any window as solid ground.
+    @Published public var perchOnWindows: Bool = true {
+        didSet {
+            guard perchOnWindows != oldValue else { return }
+            defaults.set(perchOnWindows, forKey: PetEngine.perchDefaultsKey)
             windows.refresh()
         }
     }
@@ -112,6 +147,9 @@ public final class PetEngine: ObservableObject {
 
     private static let skinDefaultsKey = "PetSkin"
     private static let perchDefaultsKey = "PerchOnWindows"
+    private static let stayPutDefaultsKey = "StaysWherePut"
+
+    private let defaults: UserDefaults
 
     /// - Parameters:
     ///   - windows: where ledges come from. Injectable so the perching physics can be
@@ -121,12 +159,27 @@ public final class PetEngine: ObservableObject {
     ///     replaces it with a seam that has real callers in `PerchingTests`.
     ///   - screens: the display layout. `ScreenRegistry(fixed:)` gives tests a
     ///     multi-display desktop without one attached.
+    ///   - defaults: where preferences live. Injectable because reading
+    ///     `UserDefaults.standard` from a library type makes every test share one
+    ///     mutable global: a test that switched `staysWherePut` on left *every
+    ///     subsequent* engine in the process with gravity disabled, and silently
+    ///     changed the developer's own running copy of the app too. ARCHITECTURE.md §2
+    ///     asks for this seam by name.
     public init(
         windows: WindowObserver = WindowObserver(),
-        screens: ScreenRegistry = ScreenRegistry()
+        screens: ScreenRegistry = ScreenRegistry(),
+        defaults: UserDefaults = .standard
     ) {
         self.windows = windows
         self.screenRegistry = screens
+        self.defaults = defaults
+
+        // Assigned after `defaults` exists rather than as property initialisers, which
+        // could not see it. The `didSet` writes the same value straight back, which is
+        // harmless and keeps the read and write paths in one place each.
+        self.skin = Self.savedSkin(from: defaults)
+        self.perchOnWindows = Self.savedPerchSetting(from: defaults)
+        self.staysWherePut = defaults.bool(forKey: Self.stayPutDefaultsKey)
         setupInitialPosition()
         frameClock.restart(AnimationLibrary.sequence(for: state, species: skin.species))
 
@@ -164,15 +217,16 @@ public final class PetEngine: ObservableObject {
         perchedLedge = after
     }
 
-    private static func savedSkin() -> PetSkin {
-        guard let raw = UserDefaults.standard.string(forKey: skinDefaultsKey),
+    private static func savedSkin(from defaults: UserDefaults) -> PetSkin {
+        guard let raw = defaults.string(forKey: skinDefaultsKey),
               let saved = PetSkin(rawValue: raw) else { return .orangeCat }
         return saved
     }
 
-    private static func savedPerchSetting() -> Bool {
-        guard UserDefaults.standard.object(forKey: perchDefaultsKey) != nil else { return true }
-        return UserDefaults.standard.bool(forKey: perchDefaultsKey)
+    /// Perching defaults to *on*, so an absent key is not the same as `false`.
+    private static func savedPerchSetting(from defaults: UserDefaults) -> Bool {
+        guard defaults.object(forKey: perchDefaultsKey) != nil else { return true }
+        return defaults.bool(forKey: perchDefaultsKey)
     }
 
     public func setupInitialPosition() {
@@ -208,6 +262,17 @@ public final class PetEngine: ObservableObject {
     /// which have to assert where the *feet* ended up rather than where the sprite
     /// box did.
     var footInsetForTesting: CGFloat { footInset }
+
+    /// Adopt the pet's current feet height as the invisible floor.
+    ///
+    /// Called when a drag ends and when the mode is switched on, so "where I put it"
+    /// means the last place a human actually put it.
+    public func anchorToCurrentPosition() {
+        anchorFeetY = position.y + footInset
+        velocity = CGVector(dx: 0, dy: 0)
+        windows.setPerched(windowNumber: nil)
+        perchedLedge = nil
+    }
 
     /// The pet as the physics sees it.
     private var currentBody: Body {
@@ -299,11 +364,22 @@ public final class PetEngine: ObservableObject {
         // The window list is only consulted when perching is on, and only ever from
         // the cached snapshot — a synchronous WindowServer round trip inside the frame
         // would show up as a dropped frame.
-        let ledges = perchOnWindows ? windows.currentLedges() : []
+        let ledges = (perchOnWindows && !staysWherePut) ? windows.currentLedges() : []
 
         var body = currentBody
-        let events = integrator.advance(&body, dt: dt) { [resolver] probe in
-            resolver.support(for: probe, floorY: floorY, ledges: ledges)
+        let events: [PhysicsEvent]
+
+        if staysWherePut {
+            // One line does the whole mode: hand the integrator a floor at the anchor
+            // instead of at the desktop. Its standing branch then holds the pet there
+            // and never reaches the airborne branch, so nothing else — walking,
+            // wandering, poses, the frame clock — has to know this mode exists.
+            let anchor = anchorFeetY ?? (position.y + footInset)
+            events = integrator.advance(&body, dt: dt, ground: anchor, groundWindow: nil)
+        } else {
+            events = integrator.advance(&body, dt: dt) { [resolver] probe in
+                resolver.support(for: probe, floorY: floorY, ledges: ledges)
+            }
         }
 
         position = body.position
@@ -442,6 +518,7 @@ public final class PetEngine: ObservableObject {
         velocity = CGVector(dx: 0, dy: 0)
         windows.setPerched(windowNumber: nil)
         perchedLedge = nil
+        anchorFeetY = nil
         guard let screen = currentScreen ?? screenRegistry.screens.first else { return }
         let frame = screen.visibleFrame
         position = CGPoint(x: frame.midX - petSize / 2, y: frame.minY - footInset)

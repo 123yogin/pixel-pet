@@ -8,6 +8,15 @@ import Testing
 /// invisible on the machine you develop on and obvious on someone else's.
 @Suite struct TickTests {
 
+    /// A fresh, empty defaults domain per engine, so no test can reconfigure another
+    /// — or the developer's own installed copy of the app.
+    private static func isolatedDefaults() -> UserDefaults {
+        let name = "PixelPetTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
     /// Run `duration` seconds of simulated time at a fixed refresh rate.
     ///
     /// An exact step *count* rather than an accumulating float comparison: at 30 Hz a
@@ -25,7 +34,7 @@ import Testing
 
     @MainActor
     @Test func tickingAdvancesTheFrame() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
         engine.enter(.idle)
 
         var seen = Set<Int>()
@@ -42,7 +51,7 @@ import Testing
     /// frame durations. If this ever comes back uniform, the art is mechanical again.
     @MainActor
     @Test func frameHoldsAreNotUniform() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
         engine.enter(.idle)
 
         // Measure how long each frame stays on screen.
@@ -71,7 +80,7 @@ import Testing
     @MainActor
     @Test func theIdleSequenceMatchesTheHoldTable() {
         // AnimationLibrary.idle is [380, 160, 300, 160] ms — 1000 ms per cycle.
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
         engine.enter(.idle)
         #expect(AnimationLibrary.idle.totalDurationMS == 1000)
         #expect(!AnimationLibrary.idle.isUniformlyTimed)
@@ -79,7 +88,7 @@ import Testing
 
     @MainActor
     @Test func blinkEventuallyFires() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
         engine.enter(.idle)
 
         var blinked = false
@@ -101,7 +110,7 @@ import Testing
     @MainActor
     @Test func fallingTakesTheSameTimeAtAnyRefreshRate() {
         func fallDistance(hz: Double, seconds: TimeInterval) -> CGFloat {
-            let engine = PetEngine()
+            let engine = PetEngine(defaults: Self.isolatedDefaults())
             engine.perchOnWindows = false      // desktop floor only, so the test is deterministic
             engine.resetToCenter()
             let startY = engine.position.y + 400   // well above the floor
@@ -132,7 +141,7 @@ import Testing
     @MainActor
     @Test func walkingCoversTheSameGroundAtAnyRefreshRate() {
         func distanceWalked(hz: Double) -> CGFloat {
-            let engine = PetEngine()
+            let engine = PetEngine(defaults: Self.isolatedDefaults())
             engine.perchOnWindows = false
             engine.resetToCenter()
             let start = engine.position.x
@@ -155,7 +164,7 @@ import Testing
     /// between.
     @MainActor
     @Test func anEnormousDeltaIsClamped() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
         engine.perchOnWindows = false
         engine.resetToCenter()
         engine.position.y += 600
@@ -171,7 +180,7 @@ import Testing
 
     @MainActor
     @Test func aZeroOrNegativeDeltaIsIgnored() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
         engine.enter(.idle)
         let frame = engine.frameIndex
         engine.tick(dt: 0)

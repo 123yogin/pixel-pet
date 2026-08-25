@@ -18,6 +18,16 @@ import Testing
         maximumFramesPerSecond: 60
     )
 
+    /// A fresh, empty defaults domain per engine. Sharing `UserDefaults.standard`
+    /// means one test's preference change silently reconfigures every later test in
+    /// the process — and writes to the developer's own installed copy of the app.
+    private static func isolatedDefaults() -> UserDefaults {
+        let name = "PixelPetTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
     @MainActor
     private func engine(ledges: [WindowLedge]) -> PetEngine {
         // Both paths point at the fixture: the full enumeration *and* the decimated
@@ -32,7 +42,8 @@ import Testing
         )
         let e = PetEngine(
             windows: observer,
-            screens: ScreenRegistry(fixed: [Self.screen])
+            screens: ScreenRegistry(fixed: [Self.screen]),
+            defaults: Self.isolatedDefaults()
         )
         e.perchOnWindows = true
         return e

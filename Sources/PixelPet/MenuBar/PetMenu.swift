@@ -21,6 +21,7 @@ import PixelPetKit
 /// | --- | --- |
 /// | The two pets | The only genuine choice in the app |
 /// | Hide Pet | Nothing else gets the pet off the screen without quitting |
+/// | Stay Where I Put It | Turns gravity off, so the pet lives where you drop it |
 /// | Perch on Window Edges | A real preference; some people want the desktop floor only |
 /// | Reset Position | The escape hatch. A display unplug can leave the pet at coordinates that map to no screen |
 /// | Quit | Mandatory for an `.accessory` app with no Dock tile |
@@ -80,6 +81,11 @@ public final class PetMenu: NSObject, NSMenuDelegate {
             menu.addItem(hide)
         }
 
+        let stayPut = NSMenuItem(title: "Stay Where I Put It", action: #selector(toggleStayPut), keyEquivalent: "")
+        stayPut.target = self
+        stayPut.identifier = Self.stayPutIdentifier
+        menu.addItem(stayPut)
+
         let perch = NSMenuItem(title: "Perch on Window Edges", action: #selector(togglePerch), keyEquivalent: "")
         perch.target = self
         perch.identifier = Self.perchIdentifier
@@ -108,6 +114,7 @@ public final class PetMenu: NSObject, NSMenuDelegate {
     // MARK: - State
 
     private static let perchIdentifier = NSUserInterfaceItemIdentifier("perch")
+    private static let stayPutIdentifier = NSUserInterfaceItemIdentifier("stayPut")
     private static let visibilityIdentifier = NSUserInterfaceItemIdentifier("visibility")
 
     /// The menu-bar menu is built once at launch, so every stateful item has to be
@@ -122,8 +129,15 @@ public final class PetMenu: NSObject, NSMenuDelegate {
                 item.state = (raw == engine.skin.rawValue) ? .on : .off
             }
             switch item.identifier {
+            case Self.stayPutIdentifier:
+                item.state = engine.staysWherePut ? .on : .off
             case Self.perchIdentifier:
                 item.state = engine.perchOnWindows ? .on : .off
+                // Greyed out rather than removed: landing on a window edge needs
+                // something to pull the pet down onto it, so with gravity off this
+                // setting cannot do anything. Disabling it says that; leaving it
+                // clickable would offer two toggles that silently cancel each other.
+                item.isEnabled = !engine.staysWherePut
             case Self.visibilityIdentifier:
                 // The title states what the item will *do*, not what is true now —
                 // a checkbox would be the other convention and this is a verb.
@@ -144,6 +158,10 @@ public final class PetMenu: NSObject, NSMenuDelegate {
 
     @objc private func togglePerch() {
         engine.perchOnWindows.toggle()
+    }
+
+    @objc private func toggleStayPut() {
+        engine.staysWherePut.toggle()
     }
 
     @objc private func toggleVisibilityAction() {

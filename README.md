@@ -77,6 +77,14 @@ does all of that on its own. The menu used to carry fourteen items, six of which
 commanded a pose the pet was about to strike anyway. A companion you have to
 operate is a puppet.
 
+## Putting it where you want it
+
+Turn on **Stay Where I Put It** and gravity switches off: drop the pet anywhere and
+that height becomes its floor. It still wanders left and right along it, sits,
+grooms and sleeps there — only the falling stops.
+
+Window perching needs gravity to work, so that item greys out while this is on.
+
 ## Your own artwork
 
 Drop PNGs into `~/Library/Application Support/PixelPet/Assets` to replace any

@@ -36,6 +36,12 @@ The craft pass. No new features. Full plan in
   horizontal move came from a menu item, so a pet left alone stayed exactly where it
   was. Cats wander more than octopuses.
 
+### Added
+- **Stay Where I Put It.** Gravity off: drop the pet anywhere and that height becomes
+  its floor. It still wanders horizontally, sits and sleeps there — only the falling
+  stops. Off by default; "Perch on Window Edges" greys out while it is on, because
+  landing on a window edge needs something to pull the pet down onto it.
+
 ### Fixed — perching and falling
 - **The pet no longer falls off a window six ticks after landing on it.** The
   decimated perch poll asked the window server about the window directly instead of

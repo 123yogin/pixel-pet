@@ -8,6 +8,15 @@ import Testing
 /// simply stops going anywhere, which is easy to mistake for "it's just idling".
 @Suite struct WanderTests {
 
+    /// A fresh, empty defaults domain per engine, so no test can reconfigure another
+    /// — or the developer's own installed copy of the app.
+    private static func isolatedDefaults() -> UserDefaults {
+        let name = "PixelPetTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
     /// The reason `wanderChance` exists at all: nothing in the idle repertoire can
     /// start a walk, so if the engine's own wander path breaks there is no other
     /// route to locomotion.
@@ -40,7 +49,7 @@ import Testing
 
     @MainActor
     @Test func wanderSetsAWalkingStateAndATarget() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
         engine.resetToCenter()
 
         // Repeated because direction and distance are random; one call could pick a
@@ -58,7 +67,7 @@ import Testing
     /// menu items, so nothing previously guaranteed they agreed.
     @MainActor
     @Test func theFacingMatchesTheDirectionOfTravel() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
 
         for _ in 0..<60 {
             engine.resetToCenter()
@@ -82,7 +91,7 @@ import Testing
     /// recognisable gait cycle, and against a screen edge the clamp can produce one.
     @MainActor
     @Test func aWanderIsNeverShorterThanAGaitCycleCanShow() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
 
         for _ in 0..<60 {
             engine.resetToCenter()
@@ -97,7 +106,7 @@ import Testing
     /// would immediately arrive at — and it must leave the pose alone when it does.
     @MainActor
     @Test func aPetAgainstTheEdgeDeclinesToWander() {
-        let engine = PetEngine()
+        let engine = PetEngine(defaults: Self.isolatedDefaults())
         guard let screen = NSScreen.main else { return }
 
         engine.enter(.sitting)

@@ -210,9 +210,17 @@ public final class PetPanel: NSPanel {
         stage.onDragEnded = { [weak self] _ in
             guard let self, self.isDraggingWindow else { return }
             self.isDraggingWindow = false
-            // Hand back to physics rather than to `.idle`: the pet was probably
-            // released in mid-air, and gravity should take it from here.
-            self.engine.state = .falling
+
+            if self.engine.staysWherePut {
+                // This release *is* the placement: the height the user let go at
+                // becomes the pet's floor from now on.
+                self.engine.anchorToCurrentPosition()
+                self.engine.state = .idle
+            } else {
+                // Hand back to physics rather than to `.idle`: the pet was probably
+                // released in mid-air, and gravity should take it from here.
+                self.engine.state = .falling
+            }
         }
     }
 }
