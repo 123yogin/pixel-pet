@@ -25,7 +25,12 @@ class PixelPet < Formula
 
   service do
     run [opt_prefix/"PixelPet.app/Contents/MacOS/PixelPet"]
-    keep_alive true
+    # `crashed: true`, not `true`. Plain `keep_alive true` means launchd relaunches
+    # the app whenever it exits *for any reason* — including the user choosing Quit
+    # from the menu. The pet would disappear for a second and come straight back,
+    # so the one control that is meant to turn it off did nothing. This restarts it
+    # only if it exits abnormally.
+    keep_alive crashed: true
     log_path var/"log/pixel-pet.log"
     error_log_path var/"log/pixel-pet.log"
   end
