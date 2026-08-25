@@ -1,10 +1,10 @@
 class PixelPet < Formula
   desc "Pixel-art desktop pet that walks around and perches on your windows"
-  homepage "https://github.com/OWNER/pixel-pet"
-  url "https://github.com/OWNER/pixel-pet/archive/refs/tags/v1.0.0.tar.gz"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  homepage "https://github.com/123yogin/pixel-pet"
+  url "https://github.com/123yogin/pixel-pet/archive/refs/tags/v2.0.0.tar.gz"
+  sha256 "8bf3b03db48dc14bfb1547474d634069810d9cb8f933537f2c392124441a52f0"
   license "MIT"
-  head "https://github.com/OWNER/pixel-pet.git", branch: "main"
+  head "https://github.com/123yogin/pixel-pet.git", branch: "main"
 
   # Builds with the Swift toolchain from the Command Line Tools, which Homebrew
   # already requires — deliberately no `depends_on xcode:`, which would force a

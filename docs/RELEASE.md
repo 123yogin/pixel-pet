@@ -101,10 +101,10 @@ adware, that's a selling point.
 cask "pixel-pet" do
   version "2.0.0"
   sha256 "..."
-  url "https://github.com/OWNER/pixel-pet/releases/download/v#{version}/PixelPet-#{version}.dmg"
+  url "https://github.com/123yogin/pixel-pet/releases/download/v#{version}/PixelPet-#{version}.dmg"
   name "Pixel Pet"
   desc "Pixel-art desktop pet that perches on your windows"
-  homepage "https://github.com/OWNER/pixel-pet"
+  homepage "https://github.com/123yogin/pixel-pet"
 
   depends_on macos: ">= :sonoma"      # macOS 14 — see ADR-0002
   app "PixelPet.app"

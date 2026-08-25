@@ -6,7 +6,7 @@ naps, plays, and will happily sit on the top edge of any window you have open.
 ## Install
 
 ```bash
-brew tap OWNER/pet https://github.com/OWNER/pixel-pet
+brew tap 123yogin/pet https://github.com/123yogin/pixel-pet
 brew install pixel-pet
 pixel-pet &
 ```

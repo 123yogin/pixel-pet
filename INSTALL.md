@@ -3,7 +3,7 @@
 ## For people installing it
 
 ```bash
-brew tap OWNER/pet https://github.com/OWNER/pixel-pet
+brew tap 123yogin/pet https://github.com/123yogin/pixel-pet
 brew install pixel-pet
 pixel-pet &
 ```
@@ -19,7 +19,7 @@ To remove it:
 ```bash
 brew services stop pixel-pet
 brew uninstall pixel-pet
-brew untap OWNER/pet
+brew untap 123yogin/pet
 ```
 
 The formula builds from source on your own Mac. That takes a couple of minutes,
@@ -35,7 +35,7 @@ install is *not* required.
 ## For you, publishing it
 
 The formula in [`Formula/pixel-pet.rb`](Formula/pixel-pet.rb) ships with a
-placeholder `OWNER` and a dummy `sha256`. Three steps make it real.
+placeholder `123yogin` and a dummy `sha256`. Three steps make it real.
 
 ### 1. Put the project on GitHub
 
@@ -45,7 +45,7 @@ git init
 git add .
 git commit -m "Pixel Pet"
 git branch -M main
-git remote add origin https://github.com/OWNER/pixel-pet.git
+git remote add origin https://github.com/123yogin/pixel-pet.git
 git push -u origin main
 ```
 
@@ -59,7 +59,7 @@ git push origin v1.0.0
 ### 3. Stamp the formula
 
 ```bash
-./Scripts/prepare-release.sh OWNER 1.0.0
+./Scripts/prepare-release.sh 123yogin 1.0.0
 git add Formula/pixel-pet.rb
 git commit -m "Formula for v1.0.0"
 git push
@@ -81,13 +81,13 @@ The commands above tap this repository directly, which works because it has a
 `Formula/` directory. If you would rather users typed the shorter
 
 ```bash
-brew tap OWNER/pet
+brew tap 123yogin/pet
 brew install pixel-pet
 ```
 
 then create a second GitHub repository named exactly `homebrew-pet` and copy
-`Formula/pixel-pet.rb` into it. Homebrew expands `OWNER/pet` to
-`github.com/OWNER/homebrew-pet` automatically.
+`Formula/pixel-pet.rb` into it. Homebrew expands `123yogin/pet` to
+`github.com/123yogin/homebrew-pet` automatically.
 
 ---
 
