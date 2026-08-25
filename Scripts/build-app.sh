@@ -7,7 +7,10 @@
 
 set -euo pipefail
 
-VERSION="2.0.0-dev"
+# Keep in step with the git tag. This read "2.0.0-dev" at tag v2.2.0, so every
+# installed bundle reported the wrong version — which also breaks any future
+# Sparkle appcast, since that compares CFBundleVersion to decide what is newer.
+VERSION="2.2.0"
 BUNDLE_ID="com.pixelpet.app"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${1:-$ROOT/build}"
@@ -76,8 +79,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<true/>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
+	<!-- Not a licence assertion. This said "MIT licensed" while the repo carried
+	     no LICENSE file, so the claim shipped inside every installed bundle and
+	     was false. See docs/LICENSING.md; update this string in the same commit
+	     that activates a licence, not before. -->
 	<key>NSHumanReadableCopyright</key>
-	<string>MIT licensed</string>
+	<string>Copyright © 2026 Yogin Parmar</string>
 </dict>
 </plist>
 PLIST

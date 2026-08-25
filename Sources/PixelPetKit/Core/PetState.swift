@@ -62,10 +62,24 @@ public enum PetSpecies: String, CaseIterable, Identifiable, Sendable {
     /// Note what is *not* in here: walking. Locomotion is not a pose the scheduler
     /// can simply enter — a walk needs somewhere to walk *to* — so wandering is its
     /// own path in `PetEngine`, chosen alongside these. See `wanderChance`.
+    /// Sleeping and eating are in here because otherwise they are **dead states**.
+    ///
+    /// This is a regression the roster trim caused and nothing caught. Before
+    /// ADR-0008 the capybara was the only species that listed `.sleeping` and
+    /// `.eating`; retiring it removed the sole entry point for both, so the pet
+    /// could never sleep and never eat — while the sprites, the kibble bowl and
+    /// the crab all still existed and were still being maintained. The README
+    /// claimed the pet "naps" for the entire time that was untrue.
+    ///
+    /// Listed once each rather than repeated: `randomElement()` weights by
+    /// occurrence, so a duplicate entry is how this array expresses "more often",
+    /// and sleep should be the *least* frequent thing an idle pet does. A real
+    /// rest ladder — drowsy, then asleep, then startled awake — belongs in
+    /// `BehaviorMachine`, which has one and is not wired up yet.
     public var idleBehaviours: [PetState] {
         switch self {
-        case .cat:     return [.stretch, .groom, .sitting, .idle, .playing]
-        case .octopus: return [.groom, .idle, .playing, .sitting, .stretch]
+        case .cat:     return [.stretch, .groom, .sitting, .idle, .playing, .eating, .sleeping]
+        case .octopus: return [.groom, .idle, .playing, .sitting, .stretch, .eating, .sleeping]
         }
     }
 
