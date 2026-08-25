@@ -1,7 +1,33 @@
 # 🐾 Pixel Pet
 
-A tiny pixel-art companion that lives on your Mac desktop. It walks around,
-naps, plays, and will happily sit on the top edge of any window you have open.
+A tiny pixel-art companion that lives on your Mac desktop. It wanders about,
+sits, plays, grooms itself, and will happily perch on the top edge of any window
+you have open.
+
+[![CI](https://github.com/123yogin/pixel-pet/actions/workflows/ci.yml/badge.svg)](https://github.com/123yogin/pixel-pet/actions/workflows/ci.yml)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black)
+![Swift 6](https://img.shields.io/badge/Swift-6-orange)
+![Permissions requested: 0](https://img.shields.io/badge/permissions%20requested-0-brightgreen)
+
+<!-- ─────────────────────────────────────────────────────────────────────────
+     SCREENSHOT / DEMO PLACEHOLDER — nothing is committed here yet.
+
+     Replace this whole comment block with:
+
+         ![Pixel Pet perching on a window](docs/images/hero.gif)
+
+     What the asset should be, per docs/RELEASE.md §9: a short loop of a real
+     desktop, cropped tight, showing the pet being dragged onto a window and
+     landing on its title bar. Not a mockup, not a device frame. Under 5 MB, and
+     it belongs above the fold — this position.
+     ───────────────────────────────────────────────────────────────────────── -->
+
+> **Screenshot / demo GIF goes here** — see the comment above for what to record.
+
+Native Swift and AppKit, no dependencies. **Requests no macOS permissions. Makes
+no network connections. No analytics.** Every sprite is drawn procedurally in
+code, so the app ships no image files at all: **1.5 MB** of bundle, ~**0.3%** CPU
+while idle, **28–40 MB** resident, **229** tests.
 
 ## Install
 
@@ -17,7 +43,9 @@ Want it back after every login?
 brew services start pixel-pet
 ```
 
-Full details, including how to publish your own build, are in
+The formula builds from source on your own Mac, which is why there is no
+Gatekeeper warning — nothing arrives as a prebuilt binary, so macOS has nothing
+to quarantine. Full details, including how to publish your own build, are in
 [INSTALL.md](INSTALL.md).
 
 ## The pets
@@ -38,19 +66,24 @@ be made four times and the two animals with genuinely distinct silhouettes got a
 quarter of the attention each. A cat walks on four legs with ears and a tail; an
 octopus crawls on eight arms with none of those. Polishing that pair teaches you
 something a wider roster can reuse.
+([ADR-0008](docs/adr/0008-two-pet-roster.md))
 
 ## What it does
 
-Every species has the actions that animal actually has:
+Left alone, it gets on with its own day: crosses the desktop, sits down,
+stretches, grooms, plays. Nothing prompts any of it, and there is no way to
+command it — the pose commands were removed precisely because the pet was going
+to strike those poses anyway.
 
-| | Play | Eat | Groom |
-| --- | --- | --- | --- |
-| Cat | Chase the Yarn | Crunch Some Kibble | Wash Paw & Face |
-| Octopus | Juggle Some Shells | Crack Open a Crab | Polish the Suckers |
+The two pets differ in how they move, not just in colour. The cat walks a
+four-beat quadruped cycle and crosses the desktop often; the octopus crawls on a
+travelling wave through its arms and mostly settles somewhere and stays. That is
+meant to be legible after a few minutes of watching, without anyone being told.
 
-The wording follows the animal: the cat's menu says **Walk**, the octopus's says
-**Crawl**. Left alone, each drifts into its own habits — a cat stretches and
-pounces, an octopus unfurls its arms and polishes its suckers.
+The pet never speaks. No text, no bubbles, no advice, and nothing to dismiss —
+everything it has to say is in how it moves. It cannot be neglected either: there
+is no hunger, no care loop, and nothing that dies if you ignore it
+([ADR-0004](docs/adr/0004-no-care-loop.md)).
 
 ## Sitting on windows
 
@@ -62,6 +95,7 @@ Turn it off any time with **Perch on Window Edges** in the right-click menu.
 
 This reads only window *positions*, never their contents or titles, so macOS
 never asks you for a Screen Recording permission.
+([ADR-0005](docs/adr/0005-permission-free-window-observation.md))
 
 ## Controls
 
@@ -69,7 +103,8 @@ There are four, on purpose.
 
 - **Drag** the pet anywhere.
 - **Click** it for a happy reaction.
-- **Right-click** it to switch pet, toggle perching, reset its position, or quit.
+- **Right-click** it to switch pet, turn on "Stay Where I Put It", toggle
+  perching, reset its position, or quit.
 - **Menu bar 🐾** for the same, plus hiding the pet.
 
 You cannot tell the pet to sit, groom, stretch or walk, and that is deliberate — it
@@ -91,16 +126,30 @@ Drop PNGs into `~/Library/Application Support/PixelPet/Assets` to replace any
 sprite. Naming format is in [Assets/README.md](Assets/README.md). No rebuild
 needed — that folder is checked before the built-in art.
 
+## Requirements
+
+macOS 14 (Sonoma) or newer, and the Xcode Command Line Tools
+(`xcode-select --install`), which Homebrew already needs. A full Xcode install is
+**not** required. macOS 14 is the floor because the display link that keeps motion
+smooth on 120 Hz screens arrived there
+([ADR-0002](docs/adr/0002-display-link-over-timer.md)).
+
 ## Building from source
 
 ```bash
-./Scripts/build-app.sh
+./Scripts/build-app.sh          # complete, ad-hoc signed PixelPet.app in build/
 open build/PixelPet.app
 ```
 
-Requires macOS 14+ and the Xcode Command Line Tools. Everything is drawn in
-code — there are no image files to ship, and the app icon is generated from the
-pet's own sprites at build time.
+```bash
+./Scripts/test.sh               # 229 tests
+```
+
+Use `./Scripts/test.sh` rather than `swift test`: SwiftPM leaves Swift Testing off
+the search and runtime paths when only the Command Line Tools are installed, and
+the script supplies them. The app icon is generated from the pet's own sprites at
+build time, so it can never drift from the art. Both scripts are what
+[CI](.github/workflows/ci.yml) runs on every push.
 
 ## What's next
 
@@ -108,3 +157,12 @@ v2 is a craft pass: two pets, rendered and integrated properly, rather than seve
 rendered roughly. No new features. The plan, the target architecture, and the
 decisions behind them are in [docs/](docs/), starting with
 [docs/V2-PLAN.md](docs/V2-PLAN.md).
+
+## Licence
+
+**Undecided, and deliberately not yet claimed here.** There is no `LICENSE` file
+in this repository, which means the default applies: copyright is reserved. Note
+that `Formula/pixel-pet.rb` currently declares `license "MIT"` — that claim is not
+yet backed by a licence file, and reconciling the two is an open item, not a
+statement of terms. The options and their consequences are laid out in
+[docs/LICENSING.md](docs/LICENSING.md).

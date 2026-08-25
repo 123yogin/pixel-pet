@@ -1,0 +1,42 @@
+DRAFT — NOT IN FORCE
+====================
+
+This file is a candidate, not a licence grant. Nothing in this repository is
+licensed under these terms until this file is renamed to `LICENSE`.
+
+To activate it:
+
+  1. Confirm the copyright line below (holder name and year).
+  2. Delete everything above the `--- 8< ---` line, including that line —
+     a preamble breaks GitHub's licence detection.
+  3. `git mv LICENSE-MIT.candidate LICENSE`
+  4. `Formula/pixel-pet.rb` already says `license "MIT"`, so it needs no change,
+     and `NSHumanReadableCopyright` in `Scripts/build-app.sh` becomes accurate.
+
+Read docs/LICENSING.md first. This is the option that cannot be reversed: it
+licenses the procedurally drawn artwork along with the code, and once outside
+contributions arrive under it, a later relicence needs every contributor's
+agreement.
+
+--- 8< ---
+MIT License
+
+Copyright (c) 2026 Yogin Parmar
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

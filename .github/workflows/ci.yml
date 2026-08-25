@@ -1,0 +1,56 @@
+name: CI
+
+# Both events, deliberately. `push` so a branch is checked even before anyone
+# opens a PR, and `pull_request` so contributions from forks are checked too —
+# fork pushes never reach this repository's Actions. Same-repo PRs therefore run
+# twice; one duplicated macOS job is cheaper than an unchecked fork.
+on:
+  push:
+  pull_request:
+
+# A second push to the same branch makes the first run's answer worthless before
+# it finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Nothing in this workflow writes to the repository.
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Tests and app bundle
+    # macos-15, not the macos-14 that Package.swift's `.macOS(.v14)` floor would
+    # suggest: the manifest is swift-tools-version 6.0, so the runner needs an
+    # image whose *default* Xcode carries a Swift 6 toolchain. Pinning a specific
+    # Xcode.app path instead would break every time GitHub rolls the image.
+    runs-on: macos-15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Both scripts resolve their toolchain through `xcode-select -p`, so log
+      # what that actually was. When a green build starts failing after an image
+      # roll, this is the line that says why.
+      - name: Toolchain
+        run: swift --version && xcode-select -p
+
+      # ./Scripts/test.sh rather than `swift test` directly, because the script is
+      # the entry point contributors use and CI should exercise it. SwiftPM does
+      # not put Swift Testing on the search or runtime paths when only the Command
+      # Line Tools are installed — the common case locally — so the script adds the
+      # -F and -rpath flags in that case. It detects the case by looking for
+      # Testing.framework under `xcode-select -p`, and when full Xcode is selected,
+      # which is what these runners have, it exec's plain `swift test` instead. So
+      # CI runs the plain path here, and still fails loudly if the script itself
+      # breaks.
+      - name: Tests
+        run: ./Scripts/test.sh
+
+      # A separate failure surface from the tests: this is the only step that
+      # compiles in release configuration and the only one that runs the
+      # IconGenerator target, so an art change can break packaging while all
+      # 229 tests stay green.
+      - name: Build PixelPet.app
+        run: ./Scripts/build-app.sh
