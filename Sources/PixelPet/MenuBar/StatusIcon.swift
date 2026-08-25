@@ -127,9 +127,9 @@ public final class StatusIcon: NSObject {
     ///
     /// Used by first run (so the user's eye goes to the *real* status item
     /// rather than a picture of one in the welcome window) and by
-    /// `applicationShouldHandleReopen` — launching an already-running
-    /// `LSUIElement` app from Finder or Spotlight must visibly do something, not
-    /// silently no-op.
+    /// `applicationShouldHandleReopen` — launching an already-running app from
+    /// Finder or Spotlight must visibly do something, and if the pet is hidden
+    /// behind a full-screen window the menu bar is the only place it can happen.
     public func pulse() {
         guard !Self.prefersReducedMotion else { return }
         guard let button = statusItem.button else { return }

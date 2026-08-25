@@ -5,10 +5,12 @@ import SwiftUI
 /// First run.
 ///
 /// The defining problem this window exists to solve: the user double-clicks
-/// Pixel Pet and **nothing appears**. No Dock bounce (we're `LSUIElement`), no
-/// window, no Dock icon — and if the pet happens to spawn behind a full-screen
-/// editor, not even a pet. To a first-time user that is indistinguishable from a
-/// crash, and the app is in the Trash before it ever ran.
+/// Pixel Pet and **nothing they were looking for appears**. There is a Dock tile
+/// now — the app is `.regular`, not `LSUIElement` — but the tile is not where any
+/// of the controls are, and the pet itself spawns at the bottom edge of the
+/// desktop, or behind a full-screen editor, where a first-time user does not
+/// think to look. An app whose only visible sign of life is in a place you
+/// haven't looked yet is indistinguishable from one that failed to launch.
 ///
 /// One window, shown once. Three jobs and no others:
 ///
@@ -21,12 +23,16 @@ import SwiftUI
 /// 3. **Get out of the way.** Skip is always visible. No account, no email
 ///    capture, no tour carousel, nothing gated behind finishing.
 @MainActor
-public final class WelcomeWindowController: NSWindowController {
+public final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
     private static var current: WelcomeWindowController?
 
     private let prefs: Preferences
     private let onPulseStatusItem: () -> Void
     private let onFinish: (String) -> Void
+
+    /// `finish` closes the window, and closing the window calls `finish`. One of the
+    /// two has to stop, and this is it.
+    private var hasFinished = false
 
     /// Shows the welcome window the first time and never again.
     ///
@@ -81,6 +87,12 @@ public final class WelcomeWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
+        // A window built with `initWithContentRect:` releases *itself* when it closes.
+        // With an `NSWindowController` holding the only other reference that is one
+        // release too many: closing the window deallocates it under the controller and
+        // the app segfaults inside `performClose:`. The controller owns the window;
+        // the window does not own itself.
+        window.isReleasedWhenClosed = false
         window.title = "Welcome to Pixel Pet"
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -88,6 +100,8 @@ public final class WelcomeWindowController: NSWindowController {
         window.backgroundColor = .windowBackgroundColor
 
         super.init(window: window)
+
+        window.delegate = self
 
         let root = WelcomeView(
             initialName: prefs.resolvedPetName,
@@ -103,6 +117,14 @@ public final class WelcomeWindowController: NSWindowController {
         // hosting controller can resolve to zero height and the window opens
         // invisibly.
         hosting.preferredContentSize = NSSize(width: 600, height: 420)
+        // And having stated the size once, the controller must not keep pushing
+        // SwiftUI's own measurements at the window as well. Left at its default
+        // `[.preferredContentSize]` the two feed each other constraint
+        // invalidations until AppKit kills the app — "the window has been marked as
+        // needing another Update Constraints in Window pass, but it has already had
+        // more … passes than there are views in the window" — which it did, on the
+        // close, every time.
+        hosting.sizingOptions = []
         window.contentViewController = hosting
         window.setContentSize(NSSize(width: 600, height: 420))
 
@@ -139,7 +161,26 @@ public final class WelcomeWindowController: NSWindowController {
         window.setFrameOrigin(origin)
     }
 
+    /// The title-bar close button is Skip, not "ask me again". This window promises to
+    /// appear once; a red X that quietly re-armed it would make onboarding the first
+    /// promise the app breaks, and the user who dismissed it that way is the one least
+    /// interested in seeing it twice.
+    public func windowWillClose(_ notification: Notification) {
+        commit(name: nil)
+    }
+
+    /// Skip and Start: record the answer, then take the window away. `close()` calls
+    /// straight back into `windowWillClose`, where `commit` has already run and does
+    /// nothing.
     private func finish(withName name: String?) {
+        commit(name: name)
+        close()
+    }
+
+    private func commit(name: String?) {
+        guard !hasFinished else { return }
+        hasFinished = true
+
         if let name {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
@@ -152,8 +193,17 @@ public final class WelcomeWindowController: NSWindowController {
         prefs.hasSeenWelcome = true
         onFinish(prefs.resolvedPetName)
 
-        close()
-        WelcomeWindowController.current = nil
+        // The static reference is the only thing keeping this controller alive, and
+        // `commit` can be running from inside `windowWillClose` — mid-close, with the
+        // window still holding this object as its delegate. Releasing it there
+        // deallocates the delegate AppKit is in the middle of calling and the close
+        // finishes with a segfault; the hop lets the close complete first. The closure
+        // holding `self` is the point, not a leak.
+        DispatchQueue.main.async {
+            if WelcomeWindowController.current === self {
+                WelcomeWindowController.current = nil
+            }
+        }
     }
 }
 

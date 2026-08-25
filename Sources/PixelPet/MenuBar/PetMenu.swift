@@ -24,7 +24,13 @@ import PixelPetKit
 /// | Stay Where I Put It | Turns gravity off, so the pet lives where you drop it |
 /// | Perch on Window Edges | A real preference; some people want the desktop floor only |
 /// | Reset Position | The escape hatch. A display unplug can leave the pet at coordinates that map to no screen |
+/// | Settings… | Menu-bar menu only. The one door to everything this menu deliberately does not carry |
 /// | Quit | Mandatory for an `.accessory` app with no Dock tile |
+///
+/// `Settings…` is the only item added since the cut, and it does not reopen the
+/// argument: it *is* the cut. Every preference the menu no longer carries — size,
+/// speed, sound, launch at login — lives behind one row instead of six, and the
+/// ellipsis says it opens a window rather than doing something.
 ///
 /// The rule behind the cut is V2-PLAN §4: *prefer the fix that removes work over the
 /// fix that adds a setting.* A pet you have to operate is not a companion, and every
@@ -42,14 +48,26 @@ public final class PetMenu: NSObject, NSMenuDelegate {
     private let toggleVisibility: (() -> Void)?
     private let isPetVisible: (() -> Bool)?
 
+    /// Also menu-bar only, for a different reason than `toggleVisibility`.
+    ///
+    /// Settings belongs on the two surfaces a user reaches for when they want to
+    /// *configure* an app — the menu-bar item and the application menu's `⌘,`. The
+    /// pet's own right-click menu is a surface you arrive at by poking the animal,
+    /// and a window opening on top of the desktop is not what poking an animal
+    /// should do. It also cannot be reached at all while the pet is hidden, so it
+    /// is the wrong home for the one door to everything else.
+    private let openSettings: (() -> Void)?
+
     public init(
         engine: PetEngine,
         toggleVisibility: (() -> Void)? = nil,
-        isPetVisible: (() -> Bool)? = nil
+        isPetVisible: (() -> Bool)? = nil,
+        openSettings: (() -> Void)? = nil
     ) {
         self.engine = engine
         self.toggleVisibility = toggleVisibility
         self.isPetVisible = isPetVisible
+        self.openSettings = openSettings
         super.init()
     }
 
@@ -96,6 +114,18 @@ public final class PetMenu: NSObject, NSMenuDelegate {
         let reset = NSMenuItem(title: "Reset Position", action: #selector(resetPosition), keyEquivalent: "")
         reset.target = self
         menu.addItem(reset)
+
+        if openSettings != nil {
+            // ⌘, alongside the title, matching the application menu's own item —
+            // the shortcut is muscle memory and a user who learns it from one
+            // menu should not find it missing from the other. It routes through
+            // the main menu, which exists because the app is `.regular`.
+            let settings = NSMenuItem(title: "Settings\u{2026}", action: #selector(openSettingsAction), keyEquivalent: ",")
+            settings.target = self
+            menu.addItem(settings)
+        }
+
+        menu.addItem(.separator())
 
         // ⌘Q only on the menu-bar menu. In a context menu a key equivalent is
         // decoration — there is no key window for it to route through.
@@ -166,6 +196,10 @@ public final class PetMenu: NSObject, NSMenuDelegate {
 
     @objc private func toggleVisibilityAction() {
         toggleVisibility?()
+    }
+
+    @objc private func openSettingsAction() {
+        openSettings?()
     }
 
     @objc private func resetPosition() {

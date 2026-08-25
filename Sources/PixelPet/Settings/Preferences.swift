@@ -76,35 +76,64 @@ public final class Preferences: ObservableObject {
 
     // MARK: Defaults keys
     //
-    // `PetSkin` and `PerchOnWindows` are v1's keys, spelled exactly as
-    // `PetEngine` spells them. They are NOT renamed to match the new scheme.
-    // Renaming them would silently reset every existing user's pet and perching
-    // preference on upgrade — the app would look broken to precisely the people
-    // who already liked it. New keys get the `PixelPet.` prefix; these two keep
-    // their historical spelling forever.
+    // Unprefixed, all of them, and that is deliberate in both directions.
+    //
+    // `PetSkin`, `PerchOnWindows` and `StaysWherePut` are the keys `PetEngine`
+    // already persists, spelled exactly as it spells them. Renaming them would
+    // silently reset every existing user's pet, perching and stay-put preference
+    // on upgrade — the app would look broken to precisely the people who already
+    // liked it.
+    //
+    // `PetSize` and `WalkSpeed` are new but follow the same rule read the other
+    // way: the engine is the *other* reader of those two, and a store that
+    // spells a setting differently from the engine is not one setting, it is two
+    // that disagree. The remaining keys were never written by any reachable
+    // build — every surface in this file was dead code until it was wired — so
+    // there is no migration to preserve, and a `PixelPet.` prefix buys nothing
+    // in a per-application defaults domain that is shared with nobody.
     private enum Key {
-        static let skin = "PetSkin"                     // v1 — do not rename
-        static let perchOnWindows = "PerchOnWindows"     // v1 — do not rename
+        static let skin = "PetSkin"                     // engine-shared — do not rename
+        static let perchOnWindows = "PerchOnWindows"     // engine-shared — do not rename
+        static let staysWherePut = "StaysWherePut"       // engine-shared — do not rename
 
-        static let launchAtLogin = "PixelPet.LaunchAtLogin"
-        static let showPet = "PixelPet.ShowPet"
-        static let walkOverDock = "PixelPet.WalkOverDock"
-        static let quietMode = "PixelPet.QuietMode"
-        static let petName = "PixelPet.PetName"
-        static let petSize = "PixelPet.PetSize"
-        static let menuBarIconStyle = "PixelPet.MenuBarIconStyle"
-        static let animateMenuBarIcon = "PixelPet.AnimateMenuBarIcon"
-        static let soundEnabled = "PixelPet.SoundEnabled"
-        static let soundVolume = "PixelPet.SoundVolume"
-        static let hapticsEnabled = "PixelPet.HapticsEnabled"
-        static let hasSeenWelcome = "PixelPet.HasSeenWelcome"
-        static let lastSettingsTab = "PixelPet.LastSettingsTab"
+        static let launchAtLogin = "LaunchAtLogin"
+        static let showPet = "ShowPet"
+        static let walkOverDock = "WalkOverDock"
+        static let quietMode = "QuietMode"
+        static let petName = "PetName"
+        static let petSize = "PetSize"
+        static let walkSpeed = "WalkSpeed"
+        static let menuBarIconStyle = "MenuBarIconStyle"
+        static let animateMenuBarIcon = "AnimateMenuBarIcon"
+        static let soundEnabled = "SoundEnabled"
+        static let soundVolume = "SoundVolume"
+        static let hapticsEnabled = "HapticsEnabled"
+        static let hasSeenWelcome = "HasSeenWelcome"
+        static let lastSettingsTab = "LastSettingsTab"
     }
 
     /// The name we suggest before the user has picked one. A default that is
     /// already a real name is what makes the welcome window's name field a
     /// four-second interaction instead of a blank-page problem.
     public static let defaultPetName = "Whiskers"
+
+    /// The only pet sizes offered, and the reason they are a fixed list rather
+    /// than a range: the sprite is a 32×32 grid of index cells, and the renderer
+    /// sizes one cell as `petSize / gridSide`. Anything that is not a whole
+    /// multiple of 32 gives a fractional cell, so cell boundaries land on
+    /// different device pixels as the layer translates and the pet shimmers the
+    /// entire time it walks. These five are 2, 3, 4, 5 and 6 points per cell.
+    ///
+    /// This list is grid-dependent, not taste-dependent: if the sprite is
+    /// regridded to 48×48 (ADR-0003) only 96 and 192 survive it.
+    public static let petSizeChoices: [Double] = [64, 96, 128, 160, 192]
+
+    /// Slowest and fastest walk offered, in points per second. Below roughly 60
+    /// the feet cover more ground inside the walk cycle than the body covers
+    /// across the desktop, so the pet reads as skating; above roughly 240 it
+    /// crosses a 1440 pt display in six seconds, which reads as agitated rather
+    /// than alive.
+    public static let walkSpeedRange: ClosedRange<Double> = 60...240
 
     // MARK: General
 
@@ -123,6 +152,14 @@ public final class Preferences: ObservableObject {
 
     @Published public var perchOnWindows: Bool {
         didSet { defaults.set(perchOnWindows, forKey: Key.perchOnWindows) }
+    }
+
+    /// The other half of the pair `perchOnWindows` belongs to. With gravity off
+    /// there is nothing to pull the pet down onto a window edge, so the UI
+    /// disables perching while this is on rather than offering two switches that
+    /// quietly cancel each other — the same rule `PetMenu` applies.
+    @Published public var staysWherePut: Bool {
+        didSet { defaults.set(staysWherePut, forKey: Key.staysWherePut) }
     }
 
     @Published public var walkOverDock: Bool {
@@ -150,8 +187,33 @@ public final class Preferences: ObservableObject {
         didSet { defaults.set(skin, forKey: Key.skin) }
     }
 
+    /// Always one of `petSizeChoices`. Assigning anything else is a bug the
+    /// picker cannot represent, so it is snapped rather than stored.
     @Published public var petSize: Double {
-        didSet { defaults.set(petSize, forKey: Key.petSize) }
+        didSet {
+            let snapped = Preferences.nearestPetSize(to: petSize)
+            guard snapped == petSize else {
+                petSize = snapped
+                return
+            }
+            defaults.set(petSize, forKey: Key.petSize)
+        }
+    }
+
+    /// Points per second. The default is v1's speed restated in real units —
+    /// `3.5` points per 0.03 s tick is 117 — and it is the number the engine
+    /// still hardcodes, so anything else here would change how the pet moves the
+    /// first time the store is consulted.
+    @Published public var walkSpeed: Double {
+        didSet {
+            let clamped = min(max(walkSpeed, Preferences.walkSpeedRange.lowerBound),
+                              Preferences.walkSpeedRange.upperBound)
+            guard clamped == walkSpeed else {
+                walkSpeed = clamped
+                return
+            }
+            defaults.set(walkSpeed, forKey: Key.walkSpeed)
+        }
     }
 
     @Published public var menuBarIconStyle: MenuBarIconStyle {
@@ -206,6 +268,7 @@ public final class Preferences: ObservableObject {
         launchAtLogin = flag(Key.launchAtLogin, default: false)
         showPet = flag(Key.showPet, default: true)
         perchOnWindows = flag(Key.perchOnWindows, default: true)
+        staysWherePut = flag(Key.staysWherePut, default: false)
         walkOverDock = flag(Key.walkOverDock, default: false)
         quietMode = flag(Key.quietMode, default: false)
 
@@ -215,8 +278,14 @@ public final class Preferences: ObservableObject {
 
         skin = defaults.string(forKey: Key.skin) ?? "Orange Calico Neko"
 
+        // Snapped on read, not just on write: a stored size from an older build
+        // (or a hand-edited plist) that is not one of the choices would leave the
+        // picker with nothing selected, which reads as a broken control.
         let storedSize = defaults.double(forKey: Key.petSize)
-        petSize = storedSize > 0 ? storedSize : 96
+        petSize = Preferences.nearestPetSize(to: storedSize > 0 ? storedSize : 96)
+
+        let storedSpeed = defaults.double(forKey: Key.walkSpeed)
+        walkSpeed = storedSpeed > 0 ? storedSpeed : 117
 
         menuBarIconStyle = defaults.string(forKey: Key.menuBarIconStyle)
             .flatMap(MenuBarIconStyle.init(rawValue:)) ?? .pixelPaw
@@ -230,6 +299,10 @@ public final class Preferences: ObservableObject {
         hasSeenWelcome = flag(Key.hasSeenWelcome, default: false)
         lastSettingsTab = defaults.string(forKey: Key.lastSettingsTab)
             .flatMap(SettingsTab.init(rawValue:)) ?? .general
+    }
+
+    static func nearestPetSize(to size: Double) -> Double {
+        petSizeChoices.min(by: { abs($0 - size) < abs($1 - size) }) ?? 96
     }
 
     /// The pet's display name, never empty.
