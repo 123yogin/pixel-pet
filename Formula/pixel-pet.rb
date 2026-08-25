@@ -38,9 +38,9 @@ class PixelPet < Formula
       Keep it around after every login:
         brew services start pixel-pet
 
-      The pet appears at the bottom of your screen with a paw print (#{"\u{1F43E}"}) in the
-      menu bar. Right-click the pet itself to choose a different animal, run
-      actions, or have it sit on a window edge.
+      The pet appears at the bottom of your screen with a paw print in the menu
+      bar. Right-click the pet itself to switch pet, toggle perching on window
+      edges, reset its position, or quit.
 
       Drop your own artwork in here to override the built-in sprites:
         ~/Library/Application Support/PixelPet/Assets
@@ -49,7 +49,7 @@ class PixelPet < Formula
 
   test do
     executable = prefix/"PixelPet.app/Contents/MacOS/PixelPet"
-    assert_predicate executable, :exist?
+    assert_path_exists executable
     assert_predicate executable, :executable?
 
     plist = (prefix/"PixelPet.app/Contents/Info.plist").read
