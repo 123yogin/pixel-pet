@@ -40,6 +40,35 @@ public final class PetPanel: NSPanel {
     private var initialDragOffset: CGPoint = .zero
     private var isDraggingWindow = false
 
+    /// The sprite side the panel and the layer are currently built for.
+    ///
+    /// `petSize` is a preference now rather than a constant, and everything here is
+    /// sized as a multiple of it, so a change from Settings has to be noticed on the
+    /// next frame instead of at the next launch.
+    private var renderedSize: CGFloat = 0
+
+    /// One cursor position during a drag, and when it was seen.
+    private struct DragSample {
+        let position: CGPoint
+        let time: TimeInterval
+    }
+
+    /// The tail of the current drag, for the throw. The single last delta is far too
+    /// noisy to throw with: one 16 ms frame where the hand paused turns a hard flick
+    /// into a drop, and one where the pointer jumped turns a placement into a launch.
+    private var dragSamples: [DragSample] = []
+
+    /// How much of the end of the gesture the throw is measured over.
+    ///
+    /// 100 ms is about six samples at 60 Hz — enough to average a single bad frame
+    /// away, short enough that only what the hand was doing as it let go counts. It is
+    /// measured back from the *release* rather than from the last sample, so a drag
+    /// that stops and holds before letting go has an empty window and is a placement.
+    private static let throwSampleWindow: TimeInterval = 0.1
+
+    /// Samples kept. Four windows' worth at 60 Hz, and a drag can last minutes.
+    private static let maxDragSamples = 24
+
     /// What the layer was last given, so a tick that changes nothing costs nothing.
     private var lastRendered: (skin: PetSkin, state: PetState, frame: Int, blink: Bool)?
 
@@ -71,13 +100,11 @@ public final class PetPanel: NSPanel {
         isMovableByWindowBackground = false
         hidesOnDeactivate = false
 
-        petLayer.setSize(sprite)
-        stage.renderedSide = sprite
         stage.layer?.addSublayer(petLayer.layer)
         contentView = stage
 
+        applySize(sprite)
         wireStage()
-        centrePanel(on: engine.position)
         render()
     }
 
@@ -89,11 +116,32 @@ public final class PetPanel: NSPanel {
     /// of why the macOS 14 API was worth the deployment bump (ADR-0002).
     public var displayLinkTarget: NSView { stage }
 
+    // MARK: - Size
+
+    /// Rebuild the panel and the layer around a new sprite side.
+    ///
+    /// The engine guarantees the side is a whole multiple of the sprite grid
+    /// (`PetEngine.quantisedSize`), which is what keeps the magnification integral —
+    /// see docs/RENDERING.md §2. Nothing here re-derives that.
+    private func applySize(_ sprite: CGFloat) {
+        renderedSize = sprite
+        petLayer.setSize(sprite)
+        stage.renderedSide = sprite
+        let side = sprite * Self.panelScale
+        setContentSize(NSSize(width: side, height: side))
+        // The sprite has to be re-rasterised at the new cell size, and `render` skips
+        // that whenever the pose key is unchanged — which it is, on a resize.
+        lastRendered = nil
+        centrePanel(on: engine.position)
+    }
+
     // MARK: - Per-frame update
 
     /// Push the engine's current state into the layer. Called once per display link
     /// tick, after `PetEngine.tick(dt:)`.
     public func render() {
+        if engine.petSize != renderedSize { applySize(engine.petSize) }
+
         let key = (engine.skin, engine.state, engine.frameIndex, engine.isBlinking)
 
         if lastRendered == nil || lastRendered! != key {
@@ -182,6 +230,7 @@ public final class PetPanel: NSPanel {
         stage.onDragBegan = { [weak self] pointInView in
             guard let self else { return }
             self.isDraggingWindow = true
+            self.dragSamples.removeAll()
             self.engine.state = .dragged
             // Offset from the sprite's own origin, not the window's — the window is
             // three times the sprite and its origin is nowhere near the cursor.
@@ -205,22 +254,47 @@ public final class PetPanel: NSPanel {
             // stop following the cursor.
             self.centrePanel(on: self.engine.position)
             self.placeLayer()
+            self.recordDragSample()
         }
 
         stage.onDragEnded = { [weak self] _ in
             guard let self, self.isDraggingWindow else { return }
             self.isDraggingWindow = false
-
-            if self.engine.staysWherePut {
-                // This release *is* the placement: the height the user let go at
-                // becomes the pet's floor from now on.
-                self.engine.anchorToCurrentPosition()
-                self.engine.state = .idle
-            } else {
-                // Hand back to physics rather than to `.idle`: the pet was probably
-                // released in mid-air, and gravity should take it from here.
-                self.engine.state = .falling
-            }
+            // Hand back to physics with the speed the hand had. The engine decides what
+            // that number means — the dead zone below which a release is a placement,
+            // the ceiling above which it is a glitch, and the `staysWherePut` case
+            // where there is no gravity for a throw to arc through at all.
+            self.engine.release(withCursorVelocity: self.releaseVelocity())
+            self.dragSamples.removeAll()
         }
+    }
+
+    private func recordDragSample() {
+        dragSamples.append(
+            DragSample(position: engine.position, time: ProcessInfo.processInfo.systemUptime)
+        )
+        if dragSamples.count > Self.maxDragSamples {
+            dragSamples.removeFirst(dragSamples.count - Self.maxDragSamples)
+        }
+    }
+
+    /// Mean cursor velocity over the last `throwSampleWindow` of the drag, in points
+    /// per second. Zero when the hand had already come to rest.
+    ///
+    /// The mean across the window *is* the smoothing: no single sample can carry the
+    /// throw, so the pointer jitter of one frame cannot fling the pet across the
+    /// desktop.
+    private func releaseVelocity() -> CGVector {
+        let now = ProcessInfo.processInfo.systemUptime
+        let recent = dragSamples.filter { now - $0.time <= Self.throwSampleWindow }
+        guard let first = recent.first, let last = recent.last else { return CGVector(dx: 0, dy: 0) }
+        let elapsed = last.time - first.time
+        // A single sample in the window carries no velocity, and `systemUptime` is
+        // monotonic but not guaranteed to advance between two reads.
+        guard elapsed > 0 else { return CGVector(dx: 0, dy: 0) }
+        return CGVector(
+            dx: (last.position.x - first.position.x) / CGFloat(elapsed),
+            dy: (last.position.y - first.position.y) / CGFloat(elapsed)
+        )
     }
 }

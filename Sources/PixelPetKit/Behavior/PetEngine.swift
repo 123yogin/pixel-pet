@@ -13,7 +13,40 @@ public final class PetEngine: ObservableObject {
     @Published public var frameIndex: Int = 0
 
     @Published public var position: CGPoint = .zero
-    @Published public var petSize: CGFloat = 96.0
+
+    /// Rendered side of the sprite box, in points. A preference: on a 5K display the
+    /// v1 constant is a speck.
+    ///
+    /// Only whole multiples of the sprite grid are legal, and the setter enforces that
+    /// rather than trusting the caller — see `quantisedSize`.
+    @Published public var petSize: CGFloat = PetEngine.defaultPetSize {
+        didSet {
+            let allowed = Self.quantisedSize(petSize)
+            // Re-entrant on purpose: assigning the legal value runs this block a second
+            // time, and that pass is the one that persists. Correcting the stored
+            // property — not merely the number we save — is what stops a slider that
+            // reports 100 from leaving a permanently shimmering sprite on screen.
+            guard allowed == petSize else { petSize = allowed; return }
+            guard petSize != oldValue else { return }
+            defaults.set(Double(petSize), forKey: Self.petSizeDefaultsKey)
+        }
+    }
+
+    /// How fast the pet walks, in points per second.
+    ///
+    /// ANIMATION.md §6 derives this from the gait's hold table rather than the other
+    /// way round, so exposing it at all is a deliberate trade: the user gets a pet
+    /// that suits their desktop and pays in foot-slide. The clamp is where that slide
+    /// stays inside what the gait can absorb — see `minWalkSpeed`.
+    @Published public var walkSpeed: CGFloat = PetEngine.defaultWalkSpeed {
+        didSet {
+            let allowed = Self.clampedWalkSpeed(walkSpeed)
+            guard allowed == walkSpeed else { walkSpeed = allowed; return }
+            guard walkSpeed != oldValue else { return }
+            defaults.set(Double(walkSpeed), forKey: Self.walkSpeedDefaultsKey)
+        }
+    }
+
     @Published public var showHeartParticle: Bool = false
 
     /// When on, gravity is off and wherever the pet was last put becomes its floor.
@@ -98,8 +131,76 @@ public final class PetEngine: ObservableObject {
     /// the timer.
     private static let gravity: CGFloat = 2000
 
-    /// Points per second. v1's `3.5` per 0.03 s tick is `3.5 / 0.03 ≈ 117`.
-    private static let walkSpeed: CGFloat = 117
+    /// Points per second. v1's `3.5` per 0.03 s tick is `3.5 / 0.03 ≈ 117`, and it
+    /// stays the default because it is the speed the gait table was drawn against.
+    static let defaultWalkSpeed: CGFloat = 117
+
+    /// The walk cycle runs ~760 ms. Below 40 pt/s the pet covers less than a third of
+    /// a stride per cycle, so the planted foot slides backwards under it — the loudest
+    /// amateur tell in a walk (ANIMATION.md §6).
+    static let minWalkSpeed: CGFloat = 40
+
+    /// 300 pt/s crosses a 1440 pt display in under five seconds. Faster than that and
+    /// a 30 Hz tick advances the pet 10 pt — five sprite pixels at the default size —
+    /// between frames, which reads as a jump rather than a step.
+    static let maxWalkSpeed: CGFloat = 300
+
+    /// The size quantum: `petSize / SpriteComposer.side` is the points-per-cell the
+    /// layer magnifies by, and RENDERING.md §2 requires that to be a whole number.
+    /// Nearest-neighbour filtering at a fractional scale gives adjacent cells
+    /// different physical sizes, and as the pet moves the cells change size — visible
+    /// as shimmer along every edge, which is the exact tell the art pipeline exists to
+    /// avoid.
+    ///
+    /// Derived from `SpriteComposer.side` rather than written as 32, so the 48×48
+    /// regrid (ADR-0003) moves the legal sizes with it instead of quietly legalising
+    /// fractional scales.
+    static var sizeQuantum: CGFloat { CGFloat(SpriteComposer.side) }
+
+    /// 2× the grid. One point per cell is a 32 pt pet — smaller than the menu-bar icon
+    /// that summons it, and at that size the silhouette RENDERING.md asks us to
+    /// protect stops being readable.
+    static var minPetSize: CGFloat { sizeQuantum * 2 }
+
+    /// 6× the grid. `PetPanel` is three sprites across, so this already means a 576 pt
+    /// transparent window of backing store per display; past that the pet stops being
+    /// an ornament on the desktop and starts being an obstacle on it.
+    static var maxPetSize: CGFloat { sizeQuantum * 6 }
+
+    /// v1's fixed size, and the middle of the range.
+    static var defaultPetSize: CGFloat { sizeQuantum * 3 }
+
+    /// Fastest a throw may leave the hand, in points per second.
+    ///
+    /// A trackpad flick easily reports 4000 pt/s, which fires the pet off the far edge
+    /// of the display before the eye can follow it — that reads as a glitch, not as a
+    /// throw. At 1600 pt/s the pet crosses a 1440 pt display in a little under a
+    /// second: fast enough to feel thrown, slow enough to watch.
+    static let maxThrowSpeed: CGFloat = 1600
+
+    /// Below this a release is a placement, not a throw.
+    ///
+    /// A drag that is positioning the pet decelerates onto its target and lets go at
+    /// hand speed; a flick lets go an order of magnitude faster. 200 pt/s sits in the
+    /// gap between them, and which side of it a careful drop lands on matters: a pet
+    /// that skated 20 pt after being set down would make placing it feel slippery.
+    static let minThrowSpeed: CGFloat = 200
+
+    /// Ground friction for a sliding pet, in points per second squared.
+    ///
+    /// Chosen from the stopping distance rather than from any physical coefficient: a
+    /// maximum-speed throw coasts `1600² / (2 × 900) ≈ 1420` pt, about one display
+    /// width, so the hardest throw crosses the screen and stops instead of pinning
+    /// itself against the far edge. A gentle 300 pt/s nudge stops in a third of a
+    /// second, which still reads as a nudge.
+    private static let groundFriction: CGFloat = 900
+
+    /// Horizontal speed at which a slide is declared over, in points per second.
+    ///
+    /// 8 pt/s is 0.13 pt per frame at 60 Hz. `PetLayer` snaps the sprite to whole
+    /// device pixels, so anything slower is a creep that never redraws — it would only
+    /// keep the physics busy and hold the pet out of `.idle`.
+    private static let slideStopSpeed: CGFloat = 8
 
     /// The longest `dt` the engine will integrate in one go.
     ///
@@ -148,8 +249,20 @@ public final class PetEngine: ObservableObject {
     private static let skinDefaultsKey = "PetSkin"
     private static let perchDefaultsKey = "PerchOnWindows"
     private static let stayPutDefaultsKey = "StaysWherePut"
+    private static let petSizeDefaultsKey = "PetSize"
+    private static let walkSpeedDefaultsKey = "WalkSpeed"
 
     private let defaults: UserDefaults
+
+    /// What the system is asking us to do less of. The engine reads exactly one thing
+    /// from it — `reduceMotion` — and reads it live: the setting can be toggled while
+    /// we run, and "requires a restart to notice" is a documented bug pattern that has
+    /// shipped in real browsers.
+    private let power: any PowerState
+
+    /// True while the system is asking for less motion. A computed read, never a
+    /// stored copy, for the reason above.
+    private var reduceMotion: Bool { power.reduceMotion }
 
     /// - Parameters:
     ///   - windows: where ledges come from. Injectable so the perching physics can be
@@ -165,14 +278,19 @@ public final class PetEngine: ObservableObject {
     ///     subsequent* engine in the process with gravity disabled, and silently
     ///     changed the developer's own running copy of the app too. ARCHITECTURE.md §2
     ///     asks for this seam by name.
+    ///   - power: where Reduce Motion comes from. `AlwaysOnPowerState` by default so
+    ///     previews and the tests that are not about accessibility get full motion
+    ///     without building a `PowerPolicy`; the app shell passes the real policy.
     public init(
         windows: WindowObserver = WindowObserver(),
         screens: ScreenRegistry = ScreenRegistry(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        power: any PowerState = AlwaysOnPowerState()
     ) {
         self.windows = windows
         self.screenRegistry = screens
         self.defaults = defaults
+        self.power = power
 
         // Assigned after `defaults` exists rather than as property initialisers, which
         // could not see it. The `didSet` writes the same value straight back, which is
@@ -180,6 +298,9 @@ public final class PetEngine: ObservableObject {
         self.skin = Self.savedSkin(from: defaults)
         self.perchOnWindows = Self.savedPerchSetting(from: defaults)
         self.staysWherePut = defaults.bool(forKey: Self.stayPutDefaultsKey)
+        // Both before `setupInitialPosition`, which centres the pet by its own width.
+        self.petSize = Self.savedSize(from: defaults)
+        self.walkSpeed = Self.savedWalkSpeed(from: defaults)
         setupInitialPosition()
         frameClock.restart(AnimationLibrary.sequence(for: state, species: skin.species))
 
@@ -217,10 +338,45 @@ public final class PetEngine: ObservableObject {
         perchedLedge = after
     }
 
+    /// `double(forKey:)` answers 0 for an absent key and for a non-numeric one alike,
+    /// and nobody chose a pet 0 pt tall — so 0 means "no preference stored".
+    ///
+    /// Quantised on the way in as well as on the way out: a defaults domain can carry
+    /// a value written by an older build, by a settings pane, or by `defaults write`,
+    /// and none of those are obliged to know about the grid.
+    private static func savedSize(from defaults: UserDefaults) -> CGFloat {
+        let stored = defaults.double(forKey: petSizeDefaultsKey)
+        guard stored > 0 else { return defaultPetSize }
+        return quantisedSize(CGFloat(stored))
+    }
+
+    private static func savedWalkSpeed(from defaults: UserDefaults) -> CGFloat {
+        let stored = defaults.double(forKey: walkSpeedDefaultsKey)
+        guard stored > 0 else { return defaultWalkSpeed }
+        return clampedWalkSpeed(CGFloat(stored))
+    }
+
     private static func savedSkin(from defaults: UserDefaults) -> PetSkin {
         guard let raw = defaults.string(forKey: skinDefaultsKey),
               let saved = PetSkin(rawValue: raw) else { return .orangeCat }
         return saved
+    }
+
+    /// The nearest legal size to `requested`: a whole multiple of the sprite grid,
+    /// inside `minPetSize...maxPetSize`.
+    ///
+    /// The `isFinite` guard is not defensive noise — a slider bound to a text field can
+    /// hand us NaN, and NaN survives both `min` and `max`, so it would come back out of
+    /// here unchanged and the setter's correction pass would never terminate.
+    static func quantisedSize(_ requested: CGFloat) -> CGFloat {
+        guard requested.isFinite else { return defaultPetSize }
+        let steps = (requested / sizeQuantum).rounded()
+        return min(max(steps * sizeQuantum, minPetSize), maxPetSize)
+    }
+
+    static func clampedWalkSpeed(_ requested: CGFloat) -> CGFloat {
+        guard requested.isFinite else { return defaultWalkSpeed }
+        return min(max(requested, minWalkSpeed), maxWalkSpeed)
     }
 
     /// Perching defaults to *on*, so an absent key is not the same as `false`.
@@ -337,7 +493,10 @@ public final class PetEngine: ObservableObject {
     private func advanceIdleScheduler(by dt: TimeInterval) {
         untilIdleBreak -= dt
         guard untilIdleBreak <= 0 else { return }
-        untilIdleBreak = Double.random(in: 8...16)
+        // Half as often under Reduce Motion — ANIMATION.md §8 asks for "reduced rate,
+        // no travel", and the pose changes are the only motion left, so they are also
+        // the only place the rate can come down.
+        untilIdleBreak = reduceMotion ? Double.random(in: 16...32) : Double.random(in: 8...16)
 
         guard state != .dragged, state != .falling, targetPositionX == nil else { return }
         guard state == .idle || state == .sitting else { return }
@@ -345,7 +504,19 @@ public final class PetEngine: ObservableObject {
         let species = skin.species
         // Sometimes go somewhere; otherwise do something where you are. Nothing else
         // in the app can start a walk — see `PetSpecies.wanderChance`.
-        if Double.random(in: 0..<1) < species.wanderChance {
+        //
+        // Under Reduce Motion the first branch is simply unavailable, so every break
+        // becomes a pose. V2-PLAN §8 left "stationary or slow linear motion" open and
+        // leaned stationary: a pet that crawls instead of walking is still a moving
+        // thing in the corner of the eye all day, which is the whole category the
+        // setting exists to remove. ANIMATION.md §8's table says the same.
+        //
+        // Poses, breathing and blinking keep going — the setting is about motion, not
+        // liveliness, and a sprite that never changed at all would read as a crash
+        // rather than as a preference. Gravity keeps going for the same reason: a pet
+        // left hanging in mid-air where it was dropped looks broken, and choosing to
+        // float is what `staysWherePut` is for.
+        if !reduceMotion, Double.random(in: 0..<1) < species.wanderChance {
             wander()
         } else if let nextState = species.idleBehaviours.randomElement() {
             enter(nextState)
@@ -412,6 +583,30 @@ public final class PetEngine: ObservableObject {
             }
         }
 
+        // Where the ground is now. The integrator knows, but privately, and it has no
+        // business owning friction: it carries `velocity.dx` faithfully and would
+        // slide a thrown pet along forever.
+        let surfaceY = staysWherePut
+            ? (anchorFeetY ?? body.feetY)
+            : resolver.support(for: body, floorY: floorY, ledges: ledges).y
+        let isGrounded = position.y <= body.settled(onSurfaceY: surfaceY).position.y + Integrator.restEpsilon
+
+        if velocity.dx != 0 {
+            slide(dt: dt, isGrounded: isGrounded, minX: minX, maxX: maxX)
+        } else if isGrounded, state == .falling {
+            // A release that happens to land within `restEpsilon` of the surface
+            // produces no `.landed` event, because the pet was never airborne — so
+            // without this the pet holds the falling pose for good.
+            state = .idle
+        }
+
+        // Reduce Motion can be switched on mid-stride, so travel already under way is
+        // cancelled here rather than only being refused when it starts.
+        if reduceMotion, targetPositionX != nil || state.isMoving {
+            targetPositionX = nil
+            if state.isMoving { state = .idle }
+        }
+
         // Airborne means no walking; the integrator owns y until the feet are down.
         guard state != .falling else { return }
 
@@ -421,7 +616,7 @@ public final class PetEngine: ObservableObject {
             // number rather than a fixed constant: at 120 Hz a step is half what it
             // is at 60 Hz, and a fixed threshold would make the pet stop short on
             // fast displays and overshoot on slow ones.
-            let step = Self.walkSpeed * dt
+            let step = walkSpeed * dt
 
             if abs(distance) <= step {
                 position.x = targetX
@@ -434,7 +629,68 @@ public final class PetEngine: ObservableObject {
         }
     }
 
+    /// Bring a sliding pet to a stop.
+    private func slide(dt: TimeInterval, isGrounded: Bool, minX: CGFloat, maxX: CGFloat) {
+        // A slide stops dead at the edge of the visible frame — the same bounds a walk
+        // is held inside, so a thrown pet cannot end up somewhere it could not have
+        // walked to. No bounce: a pet that rebounds off the side of the display is a
+        // much larger claim about the world than one that slides to a halt.
+        let clamped = min(max(position.x, minX), maxX)
+        if clamped != position.x {
+            position.x = clamped
+            velocity.dx = 0
+        }
+
+        // Friction belongs to the ground, so it only bites once the feet are down: a
+        // pet thrown across the room should still be travelling when it lands, not
+        // stall in mid-air.
+        guard isGrounded else { return }
+
+        let slowed = abs(velocity.dx) - Self.groundFriction * CGFloat(dt)
+        velocity.dx = slowed <= Self.slideStopSpeed ? 0 : slowed * (velocity.dx < 0 ? -1 : 1)
+        if velocity.dx == 0, state == .falling { state = .idle }
+    }
+
     // MARK: - Behaviour
+
+    /// Let go of the pet, handing the physics whatever speed the cursor had.
+    ///
+    /// v1 — and v2 until now — dropped the pet straight down on release: the drag
+    /// imparted no velocity at all, so a flick and a careful placement looked
+    /// identical. `StageView` has said "the pet gets *thrown* when released" since the
+    /// stage was written; this is that promise.
+    ///
+    /// `cursorVelocity` is the cursor's own velocity in points per second, smoothed by
+    /// the caller over the tail of the gesture. Everything that turns it into a throw —
+    /// the dead zone, the ceiling, and refusing it outright in `staysWherePut` — lives
+    /// here rather than in the panel, so the rules are testable without an event loop.
+    public func release(withCursorVelocity cursorVelocity: CGVector) {
+        // Travel orders predate being picked up.
+        targetPositionX = nil
+
+        guard !staysWherePut else {
+            // No gravity in this mode, so there is no arc for a throw to follow and
+            // nothing to bring it back down: the release *is* the placement.
+            anchorToCurrentPosition()
+            state = .idle
+            return
+        }
+
+        velocity = Self.throwVelocity(from: cursorVelocity)
+        state = .falling
+    }
+
+    /// The cursor's velocity as the physics should see it: nothing below
+    /// `minThrowSpeed`, nothing above `maxThrowSpeed`.
+    static func throwVelocity(from cursorVelocity: CGVector) -> CGVector {
+        let speed = hypot(cursorVelocity.dx, cursorVelocity.dy)
+        guard speed.isFinite, speed >= minThrowSpeed else { return CGVector(dx: 0, dy: 0) }
+        // One scale factor for both axes rather than a clamp per axis: clamping each
+        // separately bends a fast diagonal flick towards 45°, so the pet leaves the
+        // hand in a direction the hand never went.
+        let scale = min(1, maxThrowSpeed / speed)
+        return CGVector(dx: cursorVelocity.dx * scale, dy: cursorVelocity.dy * scale)
+    }
 
     /// Enter a state, stopping any travel first and scheduling a return to idle
     /// for the states that are meant to play out and finish.
@@ -475,7 +731,9 @@ public final class PetEngine: ObservableObject {
     /// `public`: nothing outside the engine may tell the pet where to go, which is
     /// the whole point of removing the walk commands.
     func wander() {
-        guard let screen = currentScreen else { return }
+        // Refused here as well as at the call site, so no future caller can put travel
+        // back under Reduce Motion by accident.
+        guard !reduceMotion, let screen = currentScreen else { return }
         let frame = screen.visibleFrame
         let minX = frame.minX + 10
         let maxX = frame.maxX - petSize - 10
@@ -493,6 +751,9 @@ public final class PetEngine: ObservableObject {
 
         targetPositionX = target
         state = target > position.x ? .walkingRight : .walkingLeft
+        // A pet that decides to walk plants its feet: without this a wander that
+        // starts while a throw is still sliding would add the two speeds together.
+        velocity.dx = 0
     }
 
     /// The click reaction.
