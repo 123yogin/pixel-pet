@@ -17,7 +17,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var sound: SoundBoard!
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        // `.regular`, not `.accessory`: a Dock tile is what makes this feel like an
+        // app you launched rather than a background process. Right-click the tile to
+        // quit, and it appears in ⌘-Tab.
+        //
+        // The pet itself is unaffected — it lives in a `.nonactivatingPanel` and still
+        // never takes focus or blocks content, which is the actual non-negotiable
+        // (CLAUDE.md item 4). The activation policy governs Dock and ⌘-Tab presence,
+        // not whether the panel steals clicks.
+        NSApp.setActivationPolicy(.regular)
+
+        // A `.regular` app with no main menu gets a bare strip and a dead ⌘Q.
+        MainMenu.install(appName: "Pixel Pet")
 
         engine = PetEngine()
         petPanel = PetPanel(engine: engine)
@@ -61,9 +72,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         driver.start()
     }
 
-    /// Clicking the app in Finder or the Dock while it is already running should show
-    /// the pet again rather than doing nothing — for an `.accessory` app with no Dock
-    /// tile, this is the only recovery path if the pet was hidden.
+    /// Clicking the Dock tile (or the app in Finder) while it is already running shows
+    /// the pet again. With a Dock tile this is the obvious gesture for "bring it
+    /// back", and without this handler it would do nothing at all — the app has no
+    /// ordinary windows for AppKit to un-minimise.
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         petPanel.orderFrontRegardless()
         return true

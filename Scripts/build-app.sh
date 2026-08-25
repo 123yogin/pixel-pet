@@ -69,8 +69,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<string>$VERSION</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
-	<key>LSUIElement</key>
-	<true/>
+	<!-- No LSUIElement: the app wants a Dock tile so it can be quit from there.
+	     Adding it back makes the app an accessory again, which removes the tile,
+	     the Cmd-Tab entry, and the only Quit gesture most people look for. -->
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSSupportsAutomaticTermination</key>

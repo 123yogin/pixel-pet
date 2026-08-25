@@ -37,15 +37,22 @@ class PixelPet < Formula
 
   def caveats
     <<~EOS
-      Start your pet:
+      Launch it by double-clicking the app. Put it somewhere Finder and Spotlight
+      can see it:
+        ln -sfn #{opt_prefix}/PixelPet.app ~/Applications/PixelPet.app
+
+      Or start it from here:
         pixel-pet &
+
+      To quit: right-click its Dock icon and choose Quit, or press Cmd-Q.
 
       Keep it around after every login:
         brew services start pixel-pet
 
-      The pet appears at the bottom of your screen with a paw print in the menu
-      bar. Right-click the pet itself to switch pet, toggle perching on window
-      edges, reset its position, or quit.
+      The pet appears at the bottom of your screen, with a paw print in the menu
+      bar and an icon in the Dock. Right-click the pet itself to switch pet, turn
+      on "Stay Where I Put It", toggle perching on window edges, or reset its
+      position.
 
       Drop your own artwork in here to override the built-in sprites:
         ~/Library/Application Support/PixelPet/Assets
@@ -59,7 +66,9 @@ class PixelPet < Formula
 
     plist = (prefix/"PixelPet.app/Contents/Info.plist").read
     assert_match "com.pixelpet.app", plist
-    # A menu bar app must not claim a Dock tile.
-    assert_match "LSUIElement", plist
+    # The app deliberately *does* claim a Dock tile, so that right-click -> Quit
+    # works. An LSUIElement key here would take that away again.
+    refute_match "LSUIElement", plist
+    assert_match "14.0", plist
   end
 end
