@@ -17,6 +17,7 @@ re-litigated by someone reasonable six months from now — including you.
 | [0006](0006-developer-id-signing.md) | Developer ID over ad-hoc + Homebrew formula | Accepted |
 | [0007](0007-library-app-split.md) | Split into PixelPetKit + app shell | Accepted |
 | [0008](0008-two-pet-roster.md) | Trim the roster to two pets, and the menu to five items | Accepted |
+| [0009](0009-mac-app-store.md) | Ship on the Mac App Store after all | Accepted, deferred to Phase 5 |
 
 ## Format
 
