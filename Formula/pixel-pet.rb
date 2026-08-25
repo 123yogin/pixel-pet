@@ -2,7 +2,7 @@ class PixelPet < Formula
   desc "Pixel-art desktop pet that walks around and perches on your windows"
   homepage "https://github.com/123yogin/pixel-pet"
   url "https://github.com/123yogin/pixel-pet/archive/refs/tags/v2.0.0.tar.gz"
-  sha256 "8bf3b03db48dc14bfb1547474d634069810d9cb8f933537f2c392124441a52f0"
+  sha256 "b56789f6e790a141705e9673be38a770723e77ce47bd68697ad97914d98c25b6"
   license "MIT"
   head "https://github.com/123yogin/pixel-pet.git", branch: "main"
 
